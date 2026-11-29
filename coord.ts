@@ -35,6 +35,22 @@ export const EPermCCombPPrun: Int32Array = new Int32Array(Math.floor(N_COMB * N_
 /** 0: not initialized, 1: partially initialized, 2: finished */
 export let initLevel = 0;
 
+// Flat copies of the phase-1 move/conj tables, built once after the 2D
+// tables are initialized. The search hot path (doMovePrun/doMovePrunConj)
+// reads these: one flat Uint16Array load replaces a JS-array row load plus
+// a typed-array load. The 2D tables remain the source of truth for init
+// (initRawSymPrun) and for the cold setWithPrun/calcPruning paths.
+export let UDSliceMoveF = new Uint16Array(0);
+export let TwistMoveF = new Uint16Array(0);
+export let FlipMoveF = new Uint16Array(0);
+export let UDSliceConjF = new Uint16Array(0);
+
+function flatten2D(rows: Uint16Array[], width: number): Uint16Array {
+  const out = new Uint16Array(rows.length * width);
+  for (let i = 0; i < rows.length; i++) out.set(rows[i], i * width);
+  return out;
+}
+
 export function init(fullInit: boolean): void {
   if (initLevel === 2 || (initLevel === 1 && !fullInit)) {
     return;
@@ -51,6 +67,10 @@ export function init(fullInit: boolean): void {
     initFlipMove();
     initTwistMove();
     initUDSliceMoveConj();
+    UDSliceMoveF = flatten2D(UDSliceMove, N_MOVES);
+    TwistMoveF = flatten2D(TwistMove, N_MOVES);
+    FlipMoveF = flatten2D(FlipMove, N_MOVES);
+    UDSliceConjF = flatten2D(UDSliceConj, 8);
   }
   initMCPermPrun(fullInit);
   initPermCombPPrun(fullInit);
@@ -424,22 +444,22 @@ export class CoordCube {
   /** @return pruning value */
   doMovePrun(cc: CoordCube, m: number, isPhase1: boolean): number {
     void isPhase1;
-    this.slice = UDSliceMove[cc.slice][m];
+    this.slice = UDSliceMoveF[cc.slice * N_MOVES + m];
 
-    this.flip = FlipMove[cc.flip][CubieCube.Sym8Move[(m << 3) | cc.fsym]];
+    this.flip = FlipMoveF[cc.flip * N_MOVES + CubieCube.Sym8Move[(m << 3) | cc.fsym]];
     this.fsym = (this.flip & 7) ^ cc.fsym;
     this.flip >>= 3;
 
-    this.twist = TwistMove[cc.twist][CubieCube.Sym8Move[(m << 3) | cc.tsym]];
+    this.twist = TwistMoveF[cc.twist * N_MOVES + CubieCube.Sym8Move[(m << 3) | cc.tsym]];
     this.tsym = (this.twist & 7) ^ cc.tsym;
     this.twist >>= 3;
 
     this.prun = Math.max(
       Math.max(
         getPruning(UDSliceTwistPrun,
-          this.twist * N_SLICE + UDSliceConj[this.slice][this.tsym]),
+          this.twist * N_SLICE + UDSliceConjF[this.slice * 8 + this.tsym]),
         getPruning(UDSliceFlipPrun,
-          this.flip * N_SLICE + UDSliceConj[this.slice][this.fsym])),
+          this.flip * N_SLICE + UDSliceConjF[this.slice * 8 + this.fsym])),
       USE_TWIST_FLIP_PRUN ? getPruning(TwistFlipPrun,
         (this.twist << 11) | CubieCube.FlipS2RF[(this.flip << 3) | (this.fsym ^ this.tsym)]) : 0);
     return this.prun;
@@ -447,8 +467,8 @@ export class CoordCube {
 
   doMovePrunConj(cc: CoordCube, m: number): number {
     m = CubieCube.SymMove[3][m];
-    this.flipc = FlipMove[cc.flipc >> 3][CubieCube.Sym8Move[(m << 3) | (cc.flipc & 7)]] ^ (cc.flipc & 7);
-    this.twistc = TwistMove[cc.twistc >> 3][CubieCube.Sym8Move[(m << 3) | (cc.twistc & 7)]] ^ (cc.twistc & 7);
+    this.flipc = FlipMoveF[(cc.flipc >> 3) * N_MOVES + CubieCube.Sym8Move[(m << 3) | (cc.flipc & 7)]] ^ (cc.flipc & 7);
+    this.twistc = TwistMoveF[(cc.twistc >> 3) * N_MOVES + CubieCube.Sym8Move[(m << 3) | (cc.twistc & 7)]] ^ (cc.twistc & 7);
     return getPruning(TwistFlipPrun,
       ((this.twistc >> 3) << 11) | CubieCube.FlipS2RF[this.flipc ^ (this.twistc & 7)]);
   }

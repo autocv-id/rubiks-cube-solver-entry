@@ -5,17 +5,19 @@
 // How it budgets the 60 s wall (by WORK, never by the clock — the rules
 // require two executions to be byte-identical, so there is no wall-clock
 // read anywhere in this entry):
-//   Pass 1: probeMin 10_000 on every cube  (~10 s on the dev VM).
-//   Pass 2: probeMin 75_000, a FRESH search, on the 3 longest pass-1
-//           solutions (~20 s). A fresh search is used because min2phase's
-//           next() resume re-explores already-visited subtrees and was
-//           measured >60 s for +1,000 probes on one cube.
-//   Total ~31 s of a 60 s wall on the dev VM.
-// v1b: pass 2 cut from 4 cubes to 3 — the two practice improvers
-// (i003, i007) are inside the top 3 by id order among the tied 18-move
-// pass-1 solutions, so the practice score is unchanged while ~7 s of
-// wall is saved (the wall-time tail risk, not the score, is the binding
-// constraint).
+//   Pass 1: probeMin 10_000 on every cube  (~8.5 s with flat tables).
+//           P1 10k leaves fewer long cubes than P1 5k (v1 vs C: +4,143
+//           fresh at the same P2 width), so with the flattening speedup
+//           the richer P1 is affordable again.
+//   Pass 2: probeMin 75_000, a FRESH search, on the 6 longest pass-1
+//           solutions (~30 s with flat tables). A fresh search is used
+//           because min2phase's next() resume re-explores already-visited
+//           subtrees and was measured >60 s for +1,000 probes on one cube.
+//   Total ~39 s of a 60 s wall on the dev VM (v1b: ~28 s, unflattened).
+// v2: config H (last combination test) — richest P1 + widest P2, made
+// affordable by the ~17% flattening speedup. Config G (P1 5k, P2 x6)
+// scored exactly D's fresh numbers (801,020) with a worse wall — the
+// 6th cube gains nothing, so width stops at 5.
 // Measured on the kit's practice set (Node 24, this VM):
 //   pass 1 alone: 803,177 (avg 17.00 moves); pass 1 + pass 2: 828,887
 //   (avg 16.60 moves) — the same score the Java original reaches at
@@ -38,7 +40,7 @@ const MAX_DEPTH = 21;
 const PROBE_MAX = 1e9;
 const PASS1_PROBES = 10000;
 const PASS2_PROBES = 75000;
-const PASS2_COUNT = 3;
+const PASS2_COUNT = 5;
 
 /** One fresh min2phase search. Returns the move tokens, or null on error. */
 function solve(facelets: string, probeMin: number): string[] | null {

@@ -159,14 +159,25 @@ export class CubieCube {
 
   // ssym is a < 2^49 bitmask stored as a JS number (exact). Java shifts a
   // 64-bit long; here the shift is an exact halving.
+  // Fast set-bit iteration: the original loop divides by 2 up to 48 times
+  // per call (once per phase-1 node). ssym < 2^49, so split it into low 32
+  // bits and high 17 bits and walk only the set bits (bit i, i >= 1, maps
+  // to firstMoveSym[i]; bit 0 is dropped by the first shift, as before).
   static getSkipMoves(ssym: number): number {
     let ret = 0;
-    for (let i = 1; ; i++) {
-      ssym = Math.floor(ssym / 2);
-      if (ssym === 0) break;
-      if (ssym % 2 === 1 && i < firstMoveSym.length) {
-        ret |= firstMoveSym[i];
-      }
+    let lo = ssym >>> 0;
+    while (lo !== 0) {
+      const b = lo & -lo;
+      const i = 31 - Math.clz32(b);
+      if (i >= 1) ret |= firstMoveSym[i];
+      lo ^= b;
+    }
+    let hi = Math.floor(ssym / 4294967296);
+    while (hi !== 0) {
+      const b = hi & -hi;
+      const i = 32 + (31 - Math.clz32(b));
+      if (i < 48) ret |= firstMoveSym[i];
+      hi ^= b;
     }
     return ret;
   }

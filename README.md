@@ -11,13 +11,21 @@ by work, never by the wall clock (two executions must be byte-identical):
 
 - **Pass 1:** a fresh two-phase search (`maxDepth` 21, probeMin 10,000) on every
   cube.
-- **Pass 2:** a fresh search (probeMin 75,000) on the 3 longest pass-1
+- **Pass 2:** a fresh search (probeMin 75,000) on the 5 longest pass-1
   solutions.
+
+The phase-1 move/conjugate tables are held as flat `Uint16Array`s in the
+search hot path (one load instead of a row load plus an element load), and
+the symmetry skip-mask is computed by walking set bits only — together
+~17% faster than the v1b code, which is what makes the wider pass 2 fit
+inside the 60-second wall.
 
 ## Results (verified with the kit's `grade-local`)
 
 - Practice set: **828,887** / 1,000,000 (10/10 answered, deterministic).
-- Fresh unseen sets (5 drawn with the kit generator): **798,429** average.
+- Fresh unseen sets (5 drawn with the kit generator): **803,765** average
+  (753,741 / 858,801 / 815,885 / 803,858 / 786,539).
+- Wall: 36–43 s per set on the dev VM (limit 60 s).
 
 ## Run
 
